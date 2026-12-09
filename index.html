@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b0b0b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gym 518">
+<title>The Gym 518 | Dashboard</title>
+<style>
+  @font-face { font-family: "Anton"; src: url("assets/anton.woff2") format("woff2"); font-display: swap; }
+  :root {
+    --bg: #0b0b0b; --card: #171717; --line: #2a2a2a;
+    --text: #f4f4f4; --muted: #a3a3a3;
+    --green: #8CC63F; --pink: #FF2D8B; --cyan: #00D9E0;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 20px 16px calc(40px + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; -webkit-font-smoothing: antialiased; }
+  h1, h2, .big { font-family: "Anton", Impact, sans-serif; font-weight: 400; text-transform: uppercase; letter-spacing: .5px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 18px; }
+  h1 { font-size: 34px; line-height: 1; }
+  h1 span { color: var(--green); }
+  .month { color: var(--muted); font-size: 14px; text-align: right; }
+  .month b { display: block; color: var(--text); font-size: 15px; }
+  h2 { font-size: 20px; margin: 26px 0 10px; color: var(--green); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tile { background: var(--card); border-radius: 14px; padding: 14px; min-height: 96px; }
+  .tile .label { color: var(--muted); font-size: 13px; }
+  .tile .big { font-size: 38px; line-height: 1.1; margin-top: 4px; }
+  .tile .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .up { color: var(--green); } .down { color: var(--pink); }
+  .tile.alert { outline: 2px solid var(--pink); }
+  .tile.alert .label { color: var(--pink); }
+  .camp { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+  .camp .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .camp .name { font-family: "Anton", Impact, sans-serif; font-size: 19px; text-transform: uppercase; }
+  .camp .rate { font-size: 14px; color: var(--muted); white-space: nowrap; }
+  .camp .rate b { color: var(--text); }
+  .bar { display: flex; gap: 2px; height: 12px; margin: 10px 0 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--green); border-radius: 4px; }
+  .facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: var(--muted); }
+  .facts b { color: var(--text); font-weight: 600; }
+  ul.list { list-style: none; padding: 0; background: var(--card); border-radius: 14px; }
+  ul.list li { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); }
+  ul.list li:first-child { border-top: 0; }
+  .d { color: var(--muted); font-size: 13px; }
+  .who b { display: block; font-weight: 600; }
+  .who span { color: var(--muted); font-size: 13px; }
+  .pill { font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 99px; text-transform: uppercase; letter-spacing: .4px; }
+  .pill.Paid { background: var(--green); color: #0b0b0b; }
+  .pill.Lead { background: #2e2e2e; color: var(--text); }
+  .pill.Waitlist { background: transparent; color: var(--cyan); outline: 1.5px solid var(--cyan); }
+  .empty { padding: 16px 14px; color: var(--muted); font-size: 14px; }
+  .banner { background: var(--pink); color: #0b0b0b; font-weight: 700; font-size: 13px; padding: 8px 12px; border-radius: 10px; margin-bottom: 14px; text-align: center; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 28px; text-align: center; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="sample" class="banner hide">SAMPLE NUMBERS. Not real yet.</div>
+
+<header>
+  <h1>The Gym <span>518</span></h1>
+  <div class="month"><b id="month">This month</b><span id="updated"></span></div>
+</header>
+
+<section>
+  <h2>This month</h2>
+  <div class="grid">
+    <div class="tile"><div class="label">New leads</div><div class="big" id="leads">-</div><div class="sub" id="leadsVs"></div></div>
+    <div class="tile"><div class="label">Paid signups</div><div class="big" id="paid">-</div><div class="sub" id="paidVs"></div></div>
+    <div class="tile"><div class="label">Money in</div><div class="big" id="revenue">-</div><div class="sub" id="revenueSub">all Stripe payments</div></div>
+    <div class="tile"><div class="label">Ad spend</div><div class="big" id="spend">-</div><div class="sub" id="cpa"></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Online members</h2>
+  <div class="grid">
+    <div class="tile"><div class="label">Online members</div><div class="big" id="members">-</div><div class="sub" id="newMembers"></div></div>
+    <div class="tile"><div class="label">Online monthly</div><div class="big" id="mrr">-</div><div class="sub">recurring, via Stripe</div></div>
+    <div class="tile" id="cancelTile"><div class="label">Canceled</div><div class="big" id="canceled">-</div><div class="sub">this month</div></div>
+    <div class="tile" id="failedTile"><div class="label">Card failed</div><div class="big" id="failed">-</div><div class="sub" id="failedSub">this month</div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Campaigns</h2>
+  <div id="campaigns"></div>
+</section>
+
+<section>
+  <h2>Newest signups</h2>
+  <ul class="list" id="recent"></ul>
+</section>
+
+<section id="emailSection">
+  <h2>Email list</h2>
+  <div class="grid">
+    <div class="tile"><div class="label">People on the list</div><div class="big" id="audience">-</div></div>
+    <div class="tile"><div class="label">Last newsletter opened</div><div class="big" id="openRate">-</div><div class="sub" id="lastSubject"></div></div>
+  </div>
+</section>
+
+<footer id="foot">Updates by itself.</footer>
+
+<script src="config.js"></script>
+<script type="text/csv" id="sampleCsv">
+section,name,leads_month,paid_month,leads_all,paid_all,spend_month,new_revenue_month
+meta,updated,2026-12-09 14:41,December 2026,12/1/2026,,,
+campaign,60+ Strength,14,6,14,6,212.40,660
+campaign,Healthcare $110,9,4,9,4,180.15,440
+campaign,Unlimited $150,5,2,5,2,96.00,300
+campaign,Team Training,3,1,3,1,0,0
+stat,canceled_month,1,,,,,
+stat,failed_month,1,,,,,
+stat,leads_last_month,18,,,,,
+stat,paid_last_month,7,,,,,
+recent_header,date,who,campaign,status,,,
+recent,Dec 9,Linda M.,60+ Strength,Paid,,,
+recent,Dec 8,Karen P.,Healthcare $110,Lead,,,
+recent,Dec 8,Tom R.,60+ Strength,Waitlist,,,
+recent,Dec 7,Jess D.,Unlimited $150,Paid,,,
+recent,Dec 6,Mike S.,Team Training,Lead,,,
+recent,Dec 5,Diane K.,60+ Strength,Paid,,,
+spend,60+ Strength,212.40,,,,,
+spend,Healthcare $110,180.15,,,,,
+spend,Unlimited $150,96.00,,,,,
+spend_total,all,488.55,,,,,
+stripe,active_members,61,,,,,
+stripe,mrr,7240,,,,,
+stripe,revenue_month,3125,,,,,
+stripe,new_members_month,13,,,,,
+stripe,canceled_month,1,,,,,
+email,audience,2569,,,,,
+email,last_subject,The Monthly Rep: December,,,,,
+email,last_open_rate,0.48,,,,,
+script,updated,2026-12-09 06:00,,,,,
+</script>
+<script>
+(function () {
+  var cfg = window.DASHBOARD_CONFIG || {};
+  var $ = function (id) { return document.getElementById(id); };
+
+  function parseCsv(text) {
+    var rows = [], row = [], cell = "", q = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (q) {
+        if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (c === '"') q = false;
+        else cell += c;
+      } else if (c === '"') q = true;
+      else if (c === ",") { row.push(cell); cell = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(cell); rows.push(row); row = []; cell = "";
+      } else cell += c;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  function num(v) { var n = parseFloat(String(v || "").replace(/[$,%\s]/g, "")); return isNaN(n) ? 0 : n; }
+  function has(v) { return v !== undefined && v !== null && String(v).trim() !== ""; }
+  function money(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
+  function pct(n) { return Math.round(n * 100) + "%"; }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function vs(now, before, word) {
+    if (!before) return "";
+    var d = now - before;
+    if (d === 0) return "same as last month";
+    return '<span class="' + (d > 0 ? "up" : "down") + '">' + (d > 0 ? "▲ " : "▼ ") + Math.abs(d) + "</span> vs last month";
+  }
+
+  function render(rows, isSample) {
+    var meta = {}, camps = [], stat = {}, recent = [], auto = {};
+    rows.forEach(function (r) {
+      var s = (r[0] || "").trim();
+      if (s === "meta") meta = { updated: r[2], month: r[3] };
+      else if (s === "campaign" && has(r[1])) camps.push({ name: r[1], leads: num(r[2]), paid: num(r[3]), leadsAll: num(r[4]), paidAll: num(r[5]), spend: num(r[6]), rev: num(r[7]) });
+      else if (s === "stat") stat[r[1]] = num(r[2]);
+      else if (s === "recent" && has(r[2])) recent.push({ date: r[1], who: r[2], camp: r[3], status: r[4] });
+      else if (s && s !== "section" && s !== "recent_header") auto[s + "." + r[1]] = r[2];
+    });
+    var A = function (k) { return auto[k]; };
+
+    $("sample").classList.toggle("hide", !isSample);
+    $("month").textContent = meta.month || "This month";
+    $("updated").textContent = meta.updated ? "Updated " + meta.updated : "";
+
+    var leads = camps.reduce(function (a, c) { return a + c.leads; }, 0);
+    var paid = camps.reduce(function (a, c) { return a + c.paid; }, 0);
+    var campRev = camps.reduce(function (a, c) { return a + c.rev; }, 0);
+    var spend = has(A("spend_total.all")) ? num(A("spend_total.all")) : camps.reduce(function (a, c) { return a + c.spend; }, 0);
+
+    $("leads").textContent = leads;
+    $("leadsVs").innerHTML = vs(leads, stat.leads_last_month);
+    $("paid").textContent = paid;
+    $("paidVs").innerHTML = leads ? pct(paid / leads) + " of leads paid" : vs(paid, stat.paid_last_month);
+
+    if (has(A("stripe.revenue_month"))) { $("revenue").textContent = money(num(A("stripe.revenue_month"))); $("revenueSub").textContent = money(campRev) + " from new campaign signups"; }
+    else { $("revenue").textContent = money(campRev); $("revenueSub").textContent = "from new campaign signups"; }
+
+    $("spend").textContent = money(spend);
+    $("cpa").textContent = paid && spend ? money(spend / paid) + " per paid signup" : (spend ? "no paid signups yet" : "no ads running");
+
+    $("members").textContent = has(A("stripe.active_members")) ? num(A("stripe.active_members")) : "-";
+    $("newMembers").textContent = has(A("stripe.new_members_month")) ? "+" + num(A("stripe.new_members_month")) + " new this month" : "";
+    $("mrr").textContent = has(A("stripe.mrr")) ? money(num(A("stripe.mrr"))) : "-";
+    var canceled = has(A("stripe.canceled_month")) ? num(A("stripe.canceled_month")) : (stat.canceled_month || 0);
+    $("canceled").textContent = canceled;
+    $("failed").textContent = stat.failed_month || 0;
+    $("failedTile").classList.toggle("alert", (stat.failed_month || 0) > 0);
+    $("failedSub").textContent = (stat.failed_month || 0) > 0 ? "this month, follow up" : "this month";
+
+    $("campaigns").innerHTML = camps.map(function (c) {
+      var rate = c.leads ? c.paid / c.leads : 0;
+      var cpa = c.paid && c.spend ? money(c.spend / c.paid) : "-";
+      return '<div class="camp"><div class="top"><div class="name">' + esc(c.name) + '</div>' +
+        '<div class="rate"><b>' + pct(rate) + '</b> paid</div></div>' +
+        '<div class="bar" role="img" aria-label="' + c.paid + " of " + c.leads + ' leads paid"><i style="width:' + Math.min(100, rate * 100) + '%"></i></div>' +
+        '<div class="facts"><span><b>' + c.leads + '</b> leads</span><span><b>' + c.paid + '</b> paid</span>' +
+        '<span><b>' + money(c.spend) + '</b> ads</span><span><b>' + cpa + '</b> per signup</span></div>' +
+        (c.leadsAll > c.leads ? '<div class="facts" style="margin-top:4px">All time: ' + c.leadsAll + ' leads, ' + c.paidAll + ' paid</div>' : "") +
+        '</div>';
+    }).join("") || '<div class="camp empty">No campaigns yet.</div>';
+
+    $("recent").innerHTML = recent.map(function (r) {
+      var st = /^(Paid|Lead|Waitlist)$/.test(r.status) ? r.status : "Lead";
+      return '<li><span class="d">' + esc(r.date) + '</span><span class="who"><b>' + esc(r.who) + '</b><span>' + esc(r.camp) + '</span></span><span class="pill ' + st + '">' + esc(r.status) + '</span></li>';
+    }).join("") || '<li class="empty">No signups yet this month.</li>';
+
+    var hasEmail = has(A("email.audience"));
+    $("emailSection").classList.toggle("hide", !hasEmail);
+    if (hasEmail) {
+      $("audience").textContent = num(A("email.audience")).toLocaleString("en-US");
+      $("openRate").textContent = has(A("email.last_open_rate")) ? pct(num(A("email.last_open_rate"))) : "-";
+      $("lastSubject").textContent = A("email.last_subject") || "";
+    }
+  }
+
+  function sample() { render(parseCsv($("sampleCsv").textContent.trim()), true); }
+
+  function load() {
+    if (!cfg.FEED_CSV_URL) return sample();
+    fetch(cfg.FEED_CSV_URL + (cfg.FEED_CSV_URL.indexOf("?") > -1 ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (t) { render(parseCsv(t), false); $("foot").textContent = "Updates by itself."; })
+      .catch(function () { $("foot").textContent = "Couldn't reach the sheet. Showing the last numbers loaded."; });
+  }
+
+  load();
+  setInterval(load, (cfg.REFRESH_MINUTES || 10) * 60000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>
