@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Gym 518">
 <title>The Gym 518 | Dashboard</title>
-<meta name="claude:search" content="A phone-sized gym dashboard in black and green. Shows leads, paid signups, revenue, ad spend and cost per signup for the month, then each campaign with a progress bar, newest signups and email list stats. Similar to a simple KPI scoreboard.">
+<meta name="claude:search" content="A phone-sized gym dashboard in black and green. Shows leads, paid signups, total revenue, ad spend and cost per signup for the month, then each campaign with a progress bar, newest signups and email list stats. Similar to a simple KPI scoreboard.">
 <style>
   @font-face { font-family: "Anton"; src: url("assets/anton.woff2") format("woff2"); font-display: swap; }
   :root {
@@ -78,11 +78,11 @@
 </section>
 
 <section>
-  <h2>Online members</h2>
+  <h2>Members</h2>
   <div class="grid">
-    <div class="tile"><div class="label">Online members</div><div class="big" id="members">-</div><div class="sub" id="newMembers"></div></div>
-    <div class="tile"><div class="label">Online monthly</div><div class="big" id="mrr">-</div><div class="sub">recurring, via Stripe</div></div>
-    <div class="tile" id="cancelTile"><div class="label">Canceled</div><div class="big" id="canceled">-</div><div class="sub">this month</div></div>
+    <div class="tile"><div class="label">Active members</div><div class="big" id="members">-</div><div class="sub" id="newMembers"></div></div>
+    <div class="tile"><div class="label">Sales</div><div class="big" id="sales">-</div><div class="sub">this month</div></div>
+    <div class="tile" id="cancelTile"><div class="label">Canceled</div><div class="big" id="canceled">-</div><div class="sub">online signups, this month</div></div>
     <div class="tile" id="failedTile"><div class="label">Card failed</div><div class="big" id="failed">-</div><div class="sub" id="failedSub">this month</div></div>
   </div>
 </section>
@@ -130,13 +130,10 @@ spend,60+ Strength,212.40,,,,,
 spend,Healthcare $110,180.15,,,,,
 spend,Unlimited $150,96.00,,,,,
 spend_total,all,488.55,,,,,
-stripe,active_members,61,,,,,
-stripe,mrr,7240,,,,,
-stripe,revenue_month,3125,,,,,
-mindbody,revenue_month,14860,,,,,
+mindbody,revenue_month,17985,,,,,
 mindbody,sales_month,212,,,,,
-stripe,new_members_month,13,,,,,
-stripe,canceled_month,1,,,,,
+mindbody,active_members,184,,,,,
+mindbody,new_members_month,13,,,,,
 email,audience,2569,,,,,
 email,last_subject,The Monthly Rep: December,,,,,
 email,last_open_rate,0.48,,,,,
@@ -204,24 +201,22 @@ script,updated,2026-12-09 06:00,,,,,
     $("paid").textContent = paid;
     $("paidVs").innerHTML = leads ? pct(paid / leads) + " of leads paid" : vs(paid, stat.paid_last_month);
 
-    var hasStripe = has(A("stripe.revenue_month")), hasMb = has(A("mindbody.revenue_month"));
-    if (hasStripe || hasMb) {
-      var st = num(A("stripe.revenue_month")), mb = num(A("mindbody.revenue_month"));
-      $("revenue").textContent = money(st + mb);
-      $("revenueSub").textContent = hasStripe && hasMb ? "Mindbody " + money(mb) + ", Stripe " + money(st) : (hasMb ? "Mindbody only" : "Stripe only");
+    if (has(A("mindbody.revenue_month"))) {
+      $("revenue").textContent = money(num(A("mindbody.revenue_month")));
+      $("revenueSub").textContent = money(campRev) + " from new campaign signups";
     } else { $("revenue").textContent = money(campRev); $("revenueSub").textContent = "from new campaign signups"; }
 
     $("spend").textContent = money(spend);
     $("cpa").textContent = paid && spend ? money(spend / paid) + " per paid signup" : (spend ? "no paid signups yet" : "no ads running");
 
-    $("members").textContent = has(A("stripe.active_members")) ? num(A("stripe.active_members")) : "-";
-    $("newMembers").textContent = has(A("stripe.new_members_month")) ? "+" + num(A("stripe.new_members_month")) + " new this month" : "";
-    $("mrr").textContent = has(A("stripe.mrr")) ? money(num(A("stripe.mrr"))) : "-";
-    var canceled = has(A("stripe.canceled_month")) ? num(A("stripe.canceled_month")) : (stat.canceled_month || 0);
+    $("members").textContent = has(A("mindbody.active_members")) ? num(A("mindbody.active_members")) : "-";
+    $("newMembers").textContent = has(A("mindbody.new_members_month")) ? "+" + num(A("mindbody.new_members_month")) + " new this month" : "";
+    $("sales").textContent = has(A("mindbody.sales_month")) ? num(A("mindbody.sales_month")) : "-";
+    var canceled = stat.canceled_month || 0;
     $("canceled").textContent = canceled;
     $("failed").textContent = stat.failed_month || 0;
     $("failedTile").classList.toggle("alert", (stat.failed_month || 0) > 0);
-    $("failedSub").textContent = (stat.failed_month || 0) > 0 ? "this month, follow up" : "this month";
+    $("failedSub").textContent = (stat.failed_month || 0) > 0 ? "online signups, follow up" : "online signups, this month";
 
     $("campaigns").innerHTML = camps.map(function (c) {
       var rate = c.leads ? c.paid / c.leads : 0;

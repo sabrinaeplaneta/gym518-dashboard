@@ -1,17 +1,18 @@
 /**
- * The Gym 518 dashboard: pulls ad spend, Stripe and Mailchimp totals into the
+ * The Gym 518 dashboard: pulls Meta ad spend, Mindbody and Mailchimp totals into the
  * "Auto Stats" tab of the Campaign Lead Tracker. The "Dashboard Feed" tab reads
  * that tab, and the dashboard page reads "Dashboard Feed".
  *
  * Keys are NOT in this file. Add them in Apps Script > Project Settings >
  * Script Properties (leave a source out and it is skipped):
- *   STRIPE_KEY          Stripe restricted key, read-only: Subscriptions, Charges, Events
  *   META_TOKEN          Meta system user token with ads_read
  *   META_AD_ACCOUNT     ad account number, digits only (no "act_")
  *   MAILCHIMP_KEY       Mailchimp API key (ends in -us12)
  *   MAILCHIMP_LIST_ID   604b7c17a4
  *   MINDBODY_API_KEY    from the Mindbody developer portal (live access)
  *   MINDBODY_SITE_ID    The Gym's Mindbody site ID
+ *   MINDBODY_USERNAME   optional: a staff login, only if Mindbody refuses client reads without one
+ *   MINDBODY_PASSWORD   optional: that staff login's password
  *
  * Run setup() once to add the hourly trigger.
  */
@@ -42,7 +43,6 @@ function refreshStats() {
 
   [
     ['meta', function () { return metaRows_(props); }, props.META_TOKEN && props.META_AD_ACCOUNT],
-    ['stripe', function () { return stripeRows_(props, monthStart); }, props.STRIPE_KEY],
     ['email', function () { return mailchimpRows_(props); }, props.MAILCHIMP_KEY && props.MAILCHIMP_LIST_ID],
     ['mindbody', function () { return mindbodyRows_(props, monthStart); }, props.MINDBODY_API_KEY && props.MINDBODY_SITE_ID]
   ].forEach(function (src) {
@@ -87,55 +87,6 @@ function matchCampaign_(metaName) {
   return null;
 }
 
-// ---------- Stripe: members, recurring, money in, cancels ----------
-function stripeRows_(p, monthStart) {
-  var auth = { Authorization: 'Bearer ' + p.STRIPE_KEY };
-  var since = Math.floor(monthStart.getTime() / 1000);
-
-  var active = stripeList_('subscriptions?status=active', auth);
-  var mrr = 0;
-  active.forEach(function (s) {
-    (s.items && s.items.data || []).forEach(function (it) {
-      var price = it.price || {}, rec = price.recurring || {};
-      var perMonth = { day: 365 / 12, week: 52 / 12, month: 1, year: 1 / 12 }[rec.interval] || 0;
-      mrr += (price.unit_amount || 0) * (it.quantity || 1) * perMonth / (rec.interval_count || 1);
-    });
-  });
-  var activeCustomers = {};
-  active.forEach(function (s) { activeCustomers[s.customer] = true; });
-
-  var charges = stripeList_('charges?created[gte]=' + since, auth);
-  var revenue = charges.reduce(function (a, c) {
-    return a + (c.paid && c.status === 'succeeded' ? c.amount - (c.amount_refunded || 0) : 0);
-  }, 0);
-
-  var newSubs = stripeList_('subscriptions?status=all&created[gte]=' + since, auth)
-    .filter(function (s) { return s.status !== 'incomplete' && s.status !== 'incomplete_expired'; }).length;
-
-  var cancels = stripeList_('events?type=customer.subscription.deleted&created[gte]=' + since, auth).length;
-
-  return [
-    ['stripe', 'active_members', Object.keys(activeCustomers).length],
-    ['stripe', 'mrr', round2_(mrr / 100)],
-    ['stripe', 'revenue_month', round2_(revenue / 100)],
-    ['stripe', 'new_members_month', newSubs],
-    ['stripe', 'canceled_month', cancels]
-  ];
-}
-
-function stripeList_(path, headers) {
-  var out = [], after = null;
-  for (var page = 0; page < 50; page++) {
-    var url = 'https://api.stripe.com/v1/' + path + (path.indexOf('?') > -1 ? '&' : '?') + 'limit=100' +
-      (after ? '&starting_after=' + after : '');
-    var res = fetchJson_(url, headers);
-    out = out.concat(res.data || []);
-    if (!res.has_more || !res.data.length) break;
-    after = res.data[res.data.length - 1].id;
-  }
-  return out;
-}
-
 // ---------- Mailchimp: list size, last newsletter ----------
 function mailchimpRows_(p) {
   var dc = p.MAILCHIMP_KEY.split('-')[1];
@@ -156,47 +107,75 @@ function mailchimpRows_(p) {
   return out;
 }
 
-// ---------- Mindbody: money in this month, minus Stripe-synced sales ----------
-// Mindbody bills API calls, so this only calls out every MINDBODY_EVERY_HOURS
-// and reuses the last numbers in between.
-var MINDBODY_EVERY_HOURS = 3;
+// ---------- Mindbody: all money in, active members ----------
+// Mindbody bills API calls, so sales are fetched every 3 hours and members
+// once a day. The last numbers are reused in between.
+var MINDBODY_SALES_EVERY_HOURS = 3;
+var MINDBODY_MEMBERS_EVERY_HOURS = 24;
+var MB = 'https://api.mindbodyonline.com/public/v6/';
 
 function mindbodyRows_(p, monthStart) {
-  var cache = CacheService.getScriptCache();
-  var cached = cache.get('mindbodyRows');
-  if (cached) return JSON.parse(cached);
-
   var headers = { 'Api-Key': p.MINDBODY_API_KEY, 'SiteId': String(p.MINDBODY_SITE_ID) };
+  if (p.MINDBODY_USERNAME && p.MINDBODY_PASSWORD) headers.Authorization = mindbodyToken_(p, headers);
   var tz = Session.getScriptTimeZone();
+  return cached_('mbSales', MINDBODY_SALES_EVERY_HOURS, function () { return mindbodySales_(headers, monthStart, tz); })
+    .concat(cached_('mbMembers', MINDBODY_MEMBERS_EVERY_HOURS, function () { return mindbodyMembers_(headers, monthStart); }));
+}
+
+// Every sale this month, Stripe-synced ones included, minus returns.
+function mindbodySales_(headers, monthStart, tz) {
   var start = Utilities.formatDate(monthStart, tz, "yyyy-MM-dd'T'00:00:00");
   var end = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'23:59:59");
-  var total = 0, sales = 0;
-  for (var offset = 0, page = 0; page < 50; page++) {
-    var url = 'https://api.mindbodyonline.com/public/v6/sale/sales?request.startSaleDateTime=' + start +
-      '&request.endSaleDateTime=' + end + '&request.limit=200&request.offset=' + offset;
-    var res = fetchJson_(url, headers);
-    var list = res.Sales || [];
-    list.forEach(function (sale) {
-      var counted = false;
-      (sale.Payments || []).forEach(function (pay) {
-        // Stripe payments are copied into Mindbody by APIANT under a custom
-        // payment method named "Stripe". Stripe already counts them, so skip.
-        var kind = [pay.Type, pay.Method, pay.Notes].join(' ');
-        if (/stripe/i.test(kind)) return;
-        total += Number(pay.Amount) || 0;
-        counted = true;
-      });
-      if (counted) sales++;
+  var total = 0, count = 0;
+  mbPages_('sale/sales?request.startSaleDateTime=' + start + '&request.endSaleDateTime=' + end, 'Sales', headers,
+    function (sale) {
+      count++;
+      (sale.Payments || []).forEach(function (pay) { total += Number(pay.Amount) || 0; });
     });
-    var pg = res.PaginationResponse || {};
+  return [['mindbody', 'revenue_month', round2_(total)], ['mindbody', 'sales_month', count]];
+}
+
+// Clients whose Mindbody status is "Active" (an active membership), and how
+// many of them were added this month.
+function mindbodyMembers_(headers, monthStart) {
+  var active = 0, newThisMonth = 0;
+  mbPages_('client/clients?', 'Clients', headers, function (c) {
+    if (String(c.Status || '').toLowerCase() !== 'active') return;
+    active++;
+    if (c.CreationDate && new Date(c.CreationDate) >= monthStart) newThisMonth++;
+  });
+  return [['mindbody', 'active_members', active], ['mindbody', 'new_members_month', newThisMonth]];
+}
+
+function mbPages_(path, key, headers, each) {
+  for (var offset = 0, page = 0; page < 100; page++) {
+    var res = fetchJson_(MB + path + (/[?&]$/.test(path) ? '' : '&') + 'request.limit=200&request.offset=' + offset, headers);
+    var list = res[key] || [];
+    list.forEach(each);
     offset += list.length;
-    if (!list.length || offset >= (pg.TotalResults || 0)) break;
+    if (!list.length || offset >= ((res.PaginationResponse || {}).TotalResults || 0)) break;
   }
-  var rows = [
-    ['mindbody', 'revenue_month', round2_(total)],
-    ['mindbody', 'sales_month', sales]
-  ];
-  cache.put('mindbodyRows', JSON.stringify(rows), MINDBODY_EVERY_HOURS * 3600);
+}
+
+function mindbodyToken_(p, headers) {
+  var res = UrlFetchApp.fetch(MB + 'usertoken/issue', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'Api-Key': headers['Api-Key'], 'SiteId': headers.SiteId },
+    payload: JSON.stringify({ Username: p.MINDBODY_USERNAME, Password: p.MINDBODY_PASSWORD })
+  });
+  if (res.getResponseCode() >= 300) throw new Error('Mindbody login failed (' + res.getResponseCode() + ')');
+  return 'Bearer ' + JSON.parse(res.getContentText()).AccessToken;
+}
+
+function cached_(key, hours, fn) {
+  var props = PropertiesService.getScriptProperties();
+  var hit = props.getProperty('cache_' + key);
+  if (hit) {
+    var saved = JSON.parse(hit);
+    if (Date.now() - saved.at < hours * 3600 * 1000) return saved.rows;
+  }
+  var rows = fn();
+  props.setProperty('cache_' + key, JSON.stringify({ at: Date.now(), rows: rows }));
   return rows;
 }
 
