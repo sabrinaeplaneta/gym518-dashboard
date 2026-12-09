@@ -10,6 +10,8 @@
  *   META_AD_ACCOUNT     ad account number, digits only (no "act_")
  *   MAILCHIMP_KEY       Mailchimp API key (ends in -us12)
  *   MAILCHIMP_LIST_ID   604b7c17a4
+ *   MINDBODY_API_KEY    from the Mindbody developer portal (live access)
+ *   MINDBODY_SITE_ID    The Gym's Mindbody site ID
  *
  * Run setup() once to add the hourly trigger.
  */
@@ -41,7 +43,8 @@ function refreshStats() {
   [
     ['meta', function () { return metaRows_(props); }, props.META_TOKEN && props.META_AD_ACCOUNT],
     ['stripe', function () { return stripeRows_(props, monthStart); }, props.STRIPE_KEY],
-    ['email', function () { return mailchimpRows_(props); }, props.MAILCHIMP_KEY && props.MAILCHIMP_LIST_ID]
+    ['email', function () { return mailchimpRows_(props); }, props.MAILCHIMP_KEY && props.MAILCHIMP_LIST_ID],
+    ['mindbody', function () { return mindbodyRows_(props, monthStart); }, props.MINDBODY_API_KEY && props.MINDBODY_SITE_ID]
   ].forEach(function (src) {
     if (!src[2]) return;
     try { rows = rows.concat(src[1]()); }
@@ -151,6 +154,50 @@ function mailchimpRows_(p) {
     }
   }
   return out;
+}
+
+// ---------- Mindbody: money in this month, minus Stripe-synced sales ----------
+// Mindbody bills API calls, so this only calls out every MINDBODY_EVERY_HOURS
+// and reuses the last numbers in between.
+var MINDBODY_EVERY_HOURS = 3;
+
+function mindbodyRows_(p, monthStart) {
+  var cache = CacheService.getScriptCache();
+  var cached = cache.get('mindbodyRows');
+  if (cached) return JSON.parse(cached);
+
+  var headers = { 'Api-Key': p.MINDBODY_API_KEY, 'SiteId': String(p.MINDBODY_SITE_ID) };
+  var tz = Session.getScriptTimeZone();
+  var start = Utilities.formatDate(monthStart, tz, "yyyy-MM-dd'T'00:00:00");
+  var end = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'23:59:59");
+  var total = 0, sales = 0;
+  for (var offset = 0, page = 0; page < 50; page++) {
+    var url = 'https://api.mindbodyonline.com/public/v6/sale/sales?request.startSaleDateTime=' + start +
+      '&request.endSaleDateTime=' + end + '&request.limit=200&request.offset=' + offset;
+    var res = fetchJson_(url, headers);
+    var list = res.Sales || [];
+    list.forEach(function (sale) {
+      var counted = false;
+      (sale.Payments || []).forEach(function (pay) {
+        // Stripe payments are copied into Mindbody by APIANT under a custom
+        // payment method named "Stripe". Stripe already counts them, so skip.
+        var kind = [pay.Type, pay.Method, pay.Notes].join(' ');
+        if (/stripe/i.test(kind)) return;
+        total += Number(pay.Amount) || 0;
+        counted = true;
+      });
+      if (counted) sales++;
+    });
+    var pg = res.PaginationResponse || {};
+    offset += list.length;
+    if (!list.length || offset >= (pg.TotalResults || 0)) break;
+  }
+  var rows = [
+    ['mindbody', 'revenue_month', round2_(total)],
+    ['mindbody', 'sales_month', sales]
+  ];
+  cache.put('mindbodyRows', JSON.stringify(rows), MINDBODY_EVERY_HOURS * 3600);
+  return rows;
 }
 
 // ---------- helpers ----------

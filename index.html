@@ -72,7 +72,7 @@
   <div class="grid">
     <div class="tile"><div class="label">New leads</div><div class="big" id="leads">-</div><div class="sub" id="leadsVs"></div></div>
     <div class="tile"><div class="label">Paid signups</div><div class="big" id="paid">-</div><div class="sub" id="paidVs"></div></div>
-    <div class="tile"><div class="label">Money in</div><div class="big" id="revenue">-</div><div class="sub" id="revenueSub">all Stripe payments</div></div>
+    <div class="tile"><div class="label">Total money in</div><div class="big" id="revenue">-</div><div class="sub" id="revenueSub"></div></div>
     <div class="tile"><div class="label">Ad spend</div><div class="big" id="spend">-</div><div class="sub" id="cpa"></div></div>
   </div>
 </section>
@@ -133,6 +133,8 @@ spend_total,all,488.55,,,,,
 stripe,active_members,61,,,,,
 stripe,mrr,7240,,,,,
 stripe,revenue_month,3125,,,,,
+mindbody,revenue_month,14860,,,,,
+mindbody,sales_month,212,,,,,
 stripe,new_members_month,13,,,,,
 stripe,canceled_month,1,,,,,
 email,audience,2569,,,,,
@@ -202,8 +204,12 @@ script,updated,2026-12-09 06:00,,,,,
     $("paid").textContent = paid;
     $("paidVs").innerHTML = leads ? pct(paid / leads) + " of leads paid" : vs(paid, stat.paid_last_month);
 
-    if (has(A("stripe.revenue_month"))) { $("revenue").textContent = money(num(A("stripe.revenue_month"))); $("revenueSub").textContent = money(campRev) + " from new campaign signups"; }
-    else { $("revenue").textContent = money(campRev); $("revenueSub").textContent = "from new campaign signups"; }
+    var hasStripe = has(A("stripe.revenue_month")), hasMb = has(A("mindbody.revenue_month"));
+    if (hasStripe || hasMb) {
+      var st = num(A("stripe.revenue_month")), mb = num(A("mindbody.revenue_month"));
+      $("revenue").textContent = money(st + mb);
+      $("revenueSub").textContent = hasStripe && hasMb ? "Mindbody " + money(mb) + ", Stripe " + money(st) : (hasMb ? "Mindbody only" : "Stripe only");
+    } else { $("revenue").textContent = money(campRev); $("revenueSub").textContent = "from new campaign signups"; }
 
     $("spend").textContent = money(spend);
     $("cpa").textContent = paid && spend ? money(spend / paid) + " per paid signup" : (spend ? "no paid signups yet" : "no ads running");

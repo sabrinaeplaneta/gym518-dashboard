@@ -6,7 +6,7 @@ One phone-friendly page for Ryan: leads, which campaign they came from, paid sig
 
 ```
 Website forms + Stripe ──Zapier──> Lead Tracker sheet (Form Log, Stripe Log)
-Meta Ads, Stripe, Mailchimp ──Apps Script, hourly──> "Auto Stats" tab
+Meta Ads, Stripe, Mindbody, Mailchimp ──Apps Script, hourly──> "Auto Stats" tab
 "Dashboard Feed" tab (totals only, no emails or phones) ──published CSV──> index.html
 ```
 
@@ -20,6 +20,7 @@ Meta Ads, Stripe, Mailchimp ──Apps Script, hourly──> "Auto Stats" tab
    - `STRIPE_KEY`: Stripe > Developers > API keys > Create restricted key. Read on Subscriptions, Charges, Events. Nothing else.
    - `META_TOKEN` + `META_AD_ACCOUNT`: Business Settings > System users > generate token with `ads_read`. Account number without `act_`.
    - `MAILCHIMP_KEY` + `MAILCHIMP_LIST_ID` (`604b7c17a4`).
+   - `MINDBODY_API_KEY` + `MINDBODY_SITE_ID`: Mindbody developer account (developers.mindbodyonline.com) > request Live Access > request an activation code for The Gym's site. Ryan (owner login) opens the activation link once. Calls are billed by Mindbody past a free monthly amount, so the script only calls every 3 hours.
    Then run `setup` once and approve. It adds an hourly refresh.
 2. **Publish the feed.** File > Share > Publish to web > pick **Dashboard Feed** only (not "Entire document") > CSV > Publish. Paste the link into `config.js` as `FEED_CSV_URL`.
 3. **Host the page.** Any static host works (GitHub Pages, Netlify, Cloudflare Pages). On Ryan's phone: open the link > Share > Add to Home Screen.
@@ -35,4 +36,4 @@ Add a row on the Summary tab (and its tab), copy the last `campaign` row on Dash
 ## Notes
 
 - "Online members" and "Online monthly" are Stripe only. Members who pay in Mindbody are not counted yet.
-- "Money in" is every successful Stripe charge this month minus refunds. The smaller line under it is first payments from campaign links (Stripe Log).
+- "Total money in" = Mindbody sales this month + Stripe charges this month (minus refunds). Mindbody payments with a "Stripe" payment method are skipped, because APIANT copies Stripe sales into Mindbody and they would count twice. Gift cards sold in Mindbody count when sold.
